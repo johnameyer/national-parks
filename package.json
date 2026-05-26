@@ -4,6 +4,7 @@
   "packageManager": "pnpm@10.30.0",
   "scripts": {
     "generate": "pnpm -r --filter './packages/**' run generate",
+    "generate:force": "pnpm -r --filter './packages/**' run generate -- --force",
     "build": "pnpm run generate && pnpm --filter web run build",
     "start": "pnpm --filter web run start",
     "dev": "pnpm --filter web run start"

@@ -32,6 +32,16 @@
                 "glob": "**/*",
                 "input": "../../packages/visitor-centers/dist",
                 "output": "data"
+              },
+              {
+                "glob": "**/*",
+                "input": "../../packages/airports/dist",
+                "output": "data"
+              },
+              {
+                "glob": "**/*",
+                "input": "../../packages/park-boundaries/dist",
+                "output": "data"
               }
             ],
             "styles": [

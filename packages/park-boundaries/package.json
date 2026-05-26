@@ -1,0 +1,13 @@
+{
+  "name": "@national-parks/park-boundaries",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "tsx src/fetch.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "typescript": "~5.9.2"
+  }
+}

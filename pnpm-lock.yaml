@@ -69,6 +69,27 @@ importers:
         specifier: ^4.0.8
         version: 4.1.7(@types/node@20.19.41)(jsdom@28.1.0)(vite@7.3.2(@types/node@20.19.41)(sass@1.97.3)(tsx@4.22.3))
 
+  packages/airports:
+    devDependencies:
+      csv-parse:
+        specifier: ^5.6.0
+        version: 5.6.0
+      tsx:
+        specifier: ^4.19.2
+        version: 4.22.3
+      typescript:
+        specifier: ~5.9.2
+        version: 5.9.3
+
+  packages/park-boundaries:
+    devDependencies:
+      tsx:
+        specifier: ^4.19.2
+        version: 4.22.3
+      typescript:
+        specifier: ~5.9.2
+        version: 5.9.3
+
   packages/visitor-centers:
     devDependencies:
       dotenv:
@@ -1827,6 +1848,9 @@ packages:
   cssstyle@6.2.0:
     resolution: {integrity: sha512-Fm5NvhYathRnXNVndkUsCCuR63DCLVVwGOOwQw782coXFi5HhkXdu289l59HlXZBawsyNccXfWRYvLzcDCdDig==}
     engines: {node: '>=20'}
+
+  csv-parse@5.6.0:
+    resolution: {integrity: sha512-l3nz3euub2QMg5ouu5U09Ew9Wf6/wQ8I++ch1loQ0ljmzhmfZYrH9fflS22i/PQEvsPvxCwxgz5q7UB8K1JO4Q==}
 
   data-urls@7.0.0:
     resolution: {integrity: sha512-23XHcCF+coGYevirZceTVD7NdJOqVn+49IHyxgszm+JIiHLoB2TkmPtsYkNWT1pvRSGkc35L6NHs0yHkN2SumA==}
@@ -4579,6 +4603,8 @@ snapshots:
       '@csstools/css-syntax-patches-for-csstree': 1.1.4(css-tree@3.2.1)
       css-tree: 3.2.1
       lru-cache: 11.5.0
+
+  csv-parse@5.6.0: {}
 
   data-urls@7.0.0:
     dependencies:

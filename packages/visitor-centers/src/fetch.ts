@@ -7,7 +7,7 @@
  */
 
 import { config } from 'dotenv';
-import { writeFileSync, mkdirSync } from 'fs';
+import { writeFileSync, mkdirSync, existsSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -51,6 +51,11 @@ async function fetchPage(start: number): Promise<NpsPage> {
 }
 
 async function main() {
+  const force = process.argv.includes('--force');
+  if (!force && existsSync(OUT_FILE)) {
+    console.log(`✓ visitor-centers.json already exists (run with --force to refresh)`);
+    return;
+  }
   console.log(`Fetching visitor centers (API key: ${API_KEY === 'DEMO_KEY' ? 'DEMO_KEY ⚠️' : '***'})...`);
 
   const allCenters: VisitorCenter[] = [];
