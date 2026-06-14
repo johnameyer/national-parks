@@ -44,12 +44,8 @@
                 "output": "data"
               }
             ],
-            "styles": [
-              "src/styles.scss"
-            ],
-            "allowedCommonJsDependencies": [
-              "maplibre-gl"
-            ],
+            "styles": ["node_modules/maplibre-gl/dist/maplibre-gl.css", "src/styles.scss"],
+            "allowedCommonJsDependencies": ["maplibre-gl"],
             "server": "src/main.server.ts",
             "outputMode": "static"
           },
