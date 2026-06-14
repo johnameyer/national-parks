@@ -1,59 +1,129 @@
-# NationalParks
+# National Parks Road Trip Planner
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.12.
+An Angular static site for planning national park road trips — showing park boundaries, visitor centers, nearby airports, and drive-time distances between parks.
 
-## Development server
+## Prerequisites
 
-To start a local development server, run:
+- [pnpm](https://pnpm.io) 10+
+- [Node.js](https://nodejs.org) 20+
+- [Finch](https://runfinch.com) (for local Valhalla routing — required only for `@national-parks/distances`)
+- An [NPS API key](https://www.nps.gov/subjects/developer/get-started.htm)
 
-```bash
-ng serve
-```
+## First-time setup
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+### 1. Install dependencies
 
 ```bash
-ng generate component component-name
+pnpm install
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+### 2. Configure NPS API key
+
+Create a `.env` file at the repo root:
+
+```
+NPS_API_KEY=your_key_here
+```
+
+### 3. Set up Valhalla routing (required for distances package only)
+
+Valhalla needs a US OSM data file and a Finch VM with enough disk space.
+
+**a) Expand the Finch VM data disk** (one-time, irreversible):
+
+Edit `~/.finch/finch.yaml` and set `datadisk: 150GiB`, then:
 
 ```bash
-ng generate --help
+finch vm stop && finch vm start
 ```
 
-## Building
-
-To build the project run:
+**b) Download the US OSM PBF** (~11.9 GB):
 
 ```bash
-ng build
+wget https://download.geofabrik.de/north-america/us-latest.osm.pbf \
+  -O valhalla-data/us-latest.osm.pbf
 ```
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+> The file is gitignored. Re-download from [Geofabrik](https://download.geofabrik.de/north-america.html) if lost.
 
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+**c) Build Valhalla routing tiles** (one-time, takes ~4–6 hours on M1):
 
 ```bash
-ng test
+finch run -d --name valhalla \
+  -p 8002:8002 \
+  -v $(pwd)/valhalla-data:/custom_files \
+  -e use_tiles_ignore_pbf=False \
+  -e force_rebuild=True \
+  -e build_tar=True \
+  -e serve_tiles=True \
+  -e build_admins=True \
+  -e build_time_zones=True \
+  -e update_existing_config=True \
+  -e use_default_speeds_config=True \
+  ghcr.io/valhalla/valhalla-scripted:latest build_tiles
 ```
 
-## Running end-to-end tests
+Monitor with `finch logs -f valhalla`. Once tiles are built Valhalla serves on `http://localhost:8002`.
 
-For end-to-end (e2e) testing, run:
+`use_default_speeds_config=True` downloads the [OpenStreetMapSpeeds](https://github.com/OpenStreetMapSpeeds/schema) dataset (~2.7 MB) and bakes per-state, per-density default speeds into the tiles. This replaces Valhalla's global road-class defaults with GPS-trace-derived values — for example, rural primary roads in North and South Dakota are set to 87–88 kph instead of 75 kph. Without this flag the image still enables it by default, but setting it explicitly ensures the behaviour is intentional and survives future image updates.
+
+> **Known limitation:** Time estimates for routes passing through suburban zones near small towns are still conservative (~29 mph for a primary highway) because the OpenStreetMapSpeeds GPS dataset skews toward slower vehicles. For long, geographically direct rural routes, `pnpm generate` automatically re-queries the public [OSRM](https://router.project-osrm.org) instance and overrides those durations — this closes roughly half the gap vs Google Maps (Valhalla: ~40 mph → OSRM: ~50 mph on straight rural US highways).
+>
+> <!-- TODO: ~58% of OSM road segments in the US-85 corridor lack maxspeed tags, which forces both Valhalla and OSRM to fall back to GPS-derived defaults instead of the posted speed limit. Contributing missing maxspeed values to OpenStreetMap for major US highways would improve accuracy for everyone and eventually eliminate the need for the OSRM override entirely. See: https://wiki.openstreetmap.org/wiki/Key:maxspeed -->
+
+**d) Start Valhalla on subsequent runs** (tiles already built):
 
 ```bash
-ng e2e
+finch run -d --name valhalla \
+  -p 8002:8002 \
+  -v $(pwd)/valhalla-data:/custom_files \
+  -e use_tiles_ignore_pbf=True \
+  -e serve_tiles=True \
+  ghcr.io/valhalla/valhalla-scripted:latest build_tiles
 ```
 
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+### 4. Generate static data
 
-## Additional Resources
+```bash
+pnpm generate
+```
 
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+This runs all data packages in order. Each package writes to its own `dist/`; Angular picks the files up via asset entries in `angular.json`. Safe to re-run; skips files that already exist. Use `pnpm generate:force` to refresh everything.
+
+> **Note:** `@national-parks/distances` and `@national-parks/airport-distances` require Valhalla running on `localhost:8002`. Run the other packages first if Valhalla isn't set up yet:
+> ```bash
+> pnpm --filter @national-parks/visitor-centers run generate
+> pnpm --filter @national-parks/park-boundaries run generate
+> pnpm --filter @national-parks/airports run generate
+> ```
+
+## Day-to-day development
+
+```bash
+pnpm dev          # start Angular dev server on http://localhost:4200
+pnpm build        # generate data + production build → apps/web/dist/
+```
+
+## Monorepo structure
+
+```
+apps/
+  web/                  Angular app
+packages/
+  visitor-centers/      Fetches NPS visitor center data (requires NPS_API_KEY)
+  park-boundaries/      Fetches NPS park boundary polygons from ArcGIS (no key needed)
+  airports/             Downloads US airport data from OurAirports (no key needed)
+  distances/            Computes park-to-park drive times via Valhalla (requires local Valhalla)
+  airport-distances/    Computes nearest large/medium airport per park via Valhalla (requires local Valhalla)
+valhalla-data/          Valhalla routing tiles + config (gitignored)
+```
+
+## Data sources
+
+| Dataset | Source | License |
+|---|---|---|
+| Visitor centers | [NPS API](https://www.nps.gov/subjects/developer/) | Public domain |
+| Park boundaries | [NPS ArcGIS](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/NPS_Land_Resources_Division_Boundary_and_Tract_Data_Service/FeatureServer) | Public domain |
+| Airports | [OurAirports](https://ourairports.com/data/) | Public domain |
+| Road distances | [Valhalla](https://github.com/valhalla/valhalla) + [OpenStreetMap](https://www.openstreetmap.org) | ODbL |
+| Airport distances | [Valhalla](https://github.com/valhalla/valhalla) + [OpenStreetMap](https://www.openstreetmap.org) | ODbL |

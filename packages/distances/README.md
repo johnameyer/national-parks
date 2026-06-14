@@ -2,12 +2,12 @@
 
 Pre-computes driving distances and times between national park visitor centers using a local [Valhalla](https://github.com/valhalla/valhalla) routing instance.
 
-Outputs `apps/web/public/data/park-distances.json` — a map from `parkCode` to an array of nearby parks sorted by drive time.
+Outputs `dist/park-distances.json` and `dist/park-routes.geojson`.
 
 ## Requirements
 
 - Valhalla running on `http://localhost:8002` with US routing tiles built **with `use_default_speeds_config=True`** (see root README)
-- `apps/web/public/data/visitor-centers.json` already generated
+- `@national-parks/visitor-centers` and `@national-parks/park-boundaries` already generated (their `dist/` files are read as inputs)
 
 See the [root README](../../README.md) for full Valhalla setup instructions (US OSM PBF download + tile build). The `use_default_speeds_config` flag is required for reasonable drive-time estimates — without it Valhalla uses conservative global defaults that can overestimate long rural routes by 30–60%.
 
