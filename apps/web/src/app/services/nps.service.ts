@@ -36,6 +36,26 @@ export interface ParkBoundaries {
   }[];
 }
 
+export interface ParkDistance {
+  parkCode: string;
+  distanceMi: number;
+  durationMin: number;
+}
+export type ParkDistances = Record<string, ParkDistance[]>;
+
+export interface AirportResult {
+  airportName: string;
+  iataCode: string;
+  distanceMi: number;
+  durationMin: number;
+}
+
+export interface ParkAirportDistance {
+  large: AirportResult | null;
+  medium: AirportResult | null;
+}
+export type ParkAirportDistances = Record<string, ParkAirportDistance>;
+
 @Injectable({ providedIn: 'root' })
 export class NpsService {
   private readonly http = inject(HttpClient);
@@ -50,5 +70,21 @@ export class NpsService {
 
   getAirports(): Observable<Airport[]> {
     return this.http.get<Airport[]>('/data/airports.json');
+  }
+
+  getDistances(): Observable<ParkDistances> {
+    return this.http.get<ParkDistances>('/data/park-distances.json');
+  }
+
+  getParkRoutes(): Observable<GeoJSON.FeatureCollection> {
+    return this.http.get<GeoJSON.FeatureCollection>('/data/park-routes.geojson');
+  }
+
+  getAirportDistances(): Observable<ParkAirportDistances> {
+    return this.http.get<ParkAirportDistances>('/data/park-airport-distances.json');
+  }
+
+  getAirportRoutes(): Observable<GeoJSON.FeatureCollection> {
+    return this.http.get<GeoJSON.FeatureCollection>('/data/park-airport-routes.geojson');
   }
 }
