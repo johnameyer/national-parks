@@ -1,259 +1,153 @@
-import { afterNextRender, Component, ElementRef, inject, OnDestroy, viewChild } from '@angular/core';
-import { forkJoin } from 'rxjs';
-import maplibregl, { Map, NavigationControl, Popup } from 'maplibre-gl';
-import { NpsService, Airport, ParkBoundaries, VisitorCenter } from '../services/nps.service';
-
-// 20 visually distinct colours for park grouping
-const PALETTE = [
-  '#e63946', '#2a9d8f', '#e9c46a', '#264653', '#f4a261',
-  '#a8dadc', '#457b9d', '#606c38', '#dda15e', '#bc6c25',
-  '#8ecae6', '#219ebc', '#ffb703', '#fb8500', '#3a86ff',
-  '#8338ec', '#ff006e', '#06d6a0', '#ef476f', '#118ab2',
-];
-
-function parkColor(parkCode: string): string {
-  let h = 0;
-  for (const c of parkCode) h = Math.imul(31, h) + c.charCodeAt(0);
-  return PALETTE[Math.abs(h) % PALETTE.length];
-}
+import { afterNextRender, Component, ElementRef, inject, viewChild } from '@angular/core';
+import { ParkFilterService } from './park-filter.service';
+import { ParkMapService } from './park-map.service';
 
 @Component({
   selector: 'app-park-map',
-  template: `<div #mapContainer class="map-container"></div>`,
+  providers: [ParkMapService],
+  template: `
+    <div #mapContainer class="map-container"></div>
+
+    @if (filter.allParks().length > 0) {
+      <div class="park-panel">
+        <button class="panel-tab" (click)="panelOpen = !panelOpen">
+          Parks ({{ filter.enabledParks().size }}/{{ filter.allParks().length }}) {{ panelOpen ? '▲' : '▼' }}
+        </button>
+        @if (panelOpen) {
+          <div class="panel-body">
+            <div class="panel-actions">
+              <button class="action-btn" (click)="filter.enableAll()">All</button>
+              <button class="action-btn" (click)="filter.disableAll()">None</button>
+            </div>
+            <div class="park-list">
+              @for (park of filter.allParks(); track park.code) {
+                <label class="park-item">
+                  <input type="checkbox"
+                    [checked]="filter.enabledParks().has(park.code)"
+                    (change)="filter.togglePark(park.code)">
+                  <span>{{ park.name }}</span>
+                </label>
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="drive-control">
+        <span class="drive-label">Max drive: <strong>{{ filter.maxDriveHours() }}h</strong></span>
+        <button class="step-btn" (click)="filter.setMaxDriveHours(+(filter.maxDriveHours() - 0.5).toFixed(1))" [disabled]="filter.maxDriveHours() <= 1">−</button>
+        <input class="drive-slider" type="range" min="1" max="12" step="0.5"
+          [value]="filter.maxDriveHours()"
+          (input)="filter.setMaxDriveHours(+$any($event.target).value)">
+        <button class="step-btn" (click)="filter.setMaxDriveHours(+(filter.maxDriveHours() + 0.5).toFixed(1))" [disabled]="filter.maxDriveHours() >= 12">+</button>
+      </div>
+    }
+  `,
   styles: [`
-    :host { display: block; height: 100dvh; }
+    :host { display: block; height: 100dvh; position: relative; }
     .map-container { width: 100%; height: 100%; }
+
+    .park-panel {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      z-index: 1000;
+      background: #fff;
+      border-radius: 4px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.3);
+      min-width: 210px;
+      max-width: 260px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .panel-tab {
+      width: 100%;
+      padding: 7px 12px;
+      font-size: .8rem;
+      font-weight: 600;
+      background: none;
+      border: none;
+      cursor: pointer;
+      text-align: left;
+      border-radius: 4px;
+    }
+    .panel-tab:hover { background: #f5f5f5; }
+    .panel-body { border-top: 1px solid #eee; }
+    .drive-control {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #fff;
+      border-radius: 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.3);
+      padding: 6px 16px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      pointer-events: auto;
+    }
+    .drive-label { font-size: .82rem; white-space: nowrap; }
+    .drive-slider { width: 220px; cursor: pointer; height: 6px; accent-color: #444; }
+    .step-btn {
+      width: 30px;
+      height: 30px;
+      border: 1px solid #ccc;
+      border-radius: 50%;
+      background: #fff;
+      font-size: 1.1rem;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      padding: 0;
+    }
+    .step-btn:hover:not(:disabled) { background: #f0f0f0; border-color: #999; }
+    .step-btn:disabled { opacity: 0.35; cursor: default; }
+    .panel-actions {
+      display: flex;
+      gap: 6px;
+      padding: 6px 10px;
+      border-bottom: 1px solid #eee;
+    }
+    .action-btn {
+      font-size: .75rem;
+      padding: 2px 8px;
+      border: 1px solid #ccc;
+      border-radius: 3px;
+      background: #fff;
+      cursor: pointer;
+    }
+    .action-btn:hover { background: #f0f0f0; }
+    .park-list {
+      max-height: 400px;
+      overflow-y: auto;
+      padding: 4px 0;
+    }
+    .park-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 3px 10px;
+      font-size: .78rem;
+      cursor: pointer;
+      line-height: 1.3;
+    }
+    .park-item:hover { background: #f5f5f5; }
+    .park-item input { flex-shrink: 0; cursor: pointer; }
   `],
 })
-export class ParkMapComponent implements OnDestroy {
-  private readonly mapContainer = viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
-  private readonly npsService = inject(NpsService);
-  private map?: Map;
+export class ParkMapComponent {
+  protected readonly filter = inject(ParkFilterService);
+  private   readonly map    = inject(ParkMapService);
+  private   readonly mapContainer = viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
+
+  protected panelOpen = false;
 
   constructor() {
-    afterNextRender(() => {
-      this.map = new Map({
-        container: this.mapContainer().nativeElement,
-        style: 'https://tiles.openfreemap.org/styles/liberty',
-        center: [-98, 39],
-        zoom: 3.5,
-      });
-
-      this.map.addControl(new NavigationControl(), 'top-right');
-      this.map.on('load', () => this.loadData());
-    });
-  }
-
-  private loadData() {
-    forkJoin({
-      centers: this.npsService.getVisitorCenters(),
-      boundaries: this.npsService.getParkBoundaries(),
-      airports: this.npsService.getAirports(),
-    }).subscribe(({ centers, boundaries, airports }) => {
-      this.addBoundaries(boundaries);
-      this.addAirports(airports);
-      this.addVisitorCenters(centers);
-    });
-  }
-
-  private addBoundaries(boundaries: ParkBoundaries) {
-    if (!this.map) return;
-
-    const colored = {
-      ...boundaries,
-      features: boundaries.features.map(f => ({
-        ...f,
-        properties: {
-          ...f.properties,
-          color: parkColor(f.properties.UNIT_CODE ?? ''),
-        },
-      })),
-    };
-
-    this.map.addSource('park-boundaries', { type: 'geojson', data: colored });
-
-    this.map.addLayer({
-      id: 'park-boundaries-fill',
-      type: 'fill',
-      source: 'park-boundaries',
-      paint: {
-        'fill-color': ['get', 'color'],
-        'fill-opacity': 0.15,
-      },
-    });
-
-    this.map.addLayer({
-      id: 'park-boundaries-line',
-      type: 'line',
-      source: 'park-boundaries',
-      paint: {
-        'line-color': ['get', 'color'],
-        'line-width': 1.5,
-        'line-opacity': 0.7,
-      },
-    });
-  }
-
-  private addAirports(airports: Airport[]) {
-    if (!this.map) return;
-
-    const features = airports.map(a => ({
-      type: 'Feature' as const,
-      properties: {
-        name: a.name,
-        iataCode: a.iataCode,
-        ident: a.ident,
-        type: a.type,
-        municipality: a.municipality,
-        state: a.state,
-        elevationFt: a.elevationFt,
-        scheduledService: a.scheduledService,
-      },
-      geometry: {
-        type: 'Point' as const,
-        coordinates: [a.longitude, a.latitude] as [number, number],
-      },
-    }));
-
-    this.map.addSource('airports', {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features },
-    });
-
-    const notSmall: maplibregl.FilterSpecification = ['!=', ['get', 'type'], 'small_airport'];
-
-    // Outer ring
-    this.map.addLayer({
-      id: 'airports-bg',
-      type: 'circle',
-      source: 'airports',
-      filter: notSmall,
-      paint: {
-        'circle-radius': 6,
-        'circle-color': '#1a1a2e',
-        'circle-opacity': 0.75,
-      },
-    });
-
-    // ✈ symbol
-    this.map.addLayer({
-      id: 'airports-label',
-      type: 'symbol',
-      source: 'airports',
-      filter: notSmall,
-      layout: {
-        'text-field': '✈',
-        'text-size': 10,
-        'text-allow-overlap': true,
-      },
-      paint: {
-        'text-color': '#ffffff',
-      },
-    });
-
-    this.map.on('click', 'airports-bg', e => {
-      if (!e.features?.length || !this.map) return;
-      const feature = e.features[0];
-      const coords = (feature.geometry as GeoJSON.Point).coordinates as [number, number];
-      const p = feature.properties as {
-        name: string; iataCode: string; ident: string; type: string;
-        municipality: string; state: string; elevationFt: number | null;
-      };
-
-      const typeLabel: Record<string, string> = {
-        large_airport: 'Large airport',
-        medium_airport: 'Medium airport',
-        small_airport: 'Small airport',
-      };
-      const code = p.iataCode || p.ident;
-
-      new Popup({ maxWidth: '280px' })
-        .setLngLat(coords)
-        .setHTML(
-          `<strong style="font-size:1rem">✈ ${p.name}</strong>` +
-          `<div style="color:#666;margin:.25rem 0">${p.municipality}, ${p.state}</div>` +
-          `<div style="font-size:.85rem">` +
-            (code ? `<span style="background:#1a1a2e;color:#fff;padding:1px 5px;border-radius:3px;margin-right:4px">${code}</span>` : '') +
-            `${typeLabel[p.type] ?? p.type}` +
-            (p.elevationFt != null ? ` · ${p.elevationFt.toLocaleString()} ft` : '') +
-          `</div>`,
-        )
-        .addTo(this.map);
-    });
-
-    this.map.on('mouseenter', 'airports-bg', () => {
-      if (this.map) this.map.getCanvas().style.cursor = 'pointer';
-    });
-    this.map.on('mouseleave', 'airports-bg', () => {
-      if (this.map) this.map.getCanvas().style.cursor = '';
-    });
-  }
-
-  private addVisitorCenters(centers: VisitorCenter[]) {
-    if (!this.map) return;
-
-    const features = centers.map(vc => ({
-      type: 'Feature' as const,
-      properties: {
-        name: vc.name,
-        parkCode: vc.parkCode,
-        description: vc.description,
-        city: vc.addresses[0]?.city ?? '',
-        state: vc.addresses[0]?.stateCode ?? '',
-        color: parkColor(vc.parkCode),
-      },
-      geometry: {
-        type: 'Point' as const,
-        coordinates: [+vc.longitude, +vc.latitude] as [number, number],
-      },
-    }));
-
-    this.map.addSource('visitor-centers', {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features },
-    });
-
-    this.map.addLayer({
-      id: 'visitor-centers',
-      type: 'circle',
-      source: 'visitor-centers',
-      paint: {
-        'circle-radius': 7,
-        'circle-color': ['get', 'color'],
-        'circle-stroke-color': '#ffffff',
-        'circle-stroke-width': 2,
-        'circle-opacity': 0.9,
-      },
-    });
-
-    this.map.on('click', 'visitor-centers', e => {
-      if (!e.features?.length || !this.map) return;
-      const feature = e.features[0];
-      const coords = (feature.geometry as GeoJSON.Point).coordinates as [number, number];
-      const p = feature.properties as {
-        name: string; description: string; city: string; state: string; color: string;
-      };
-      const location = [p.city, p.state].filter(Boolean).join(', ');
-
-      new Popup({ maxWidth: '320px' })
-        .setLngLat(coords)
-        .setHTML(
-          `<strong style="font-size:1rem;color:${p.color}">${p.name}</strong>` +
-          (location ? `<div style="color:#666;margin:.25rem 0">${location}</div>` : '') +
-          `<p style="margin:.5rem 0 0">${p.description.slice(0, 200)}${p.description.length > 200 ? '…' : ''}</p>`,
-        )
-        .addTo(this.map);
-    });
-
-    this.map.on('mouseenter', 'visitor-centers', () => {
-      if (this.map) this.map.getCanvas().style.cursor = 'pointer';
-    });
-    this.map.on('mouseleave', 'visitor-centers', () => {
-      if (this.map) this.map.getCanvas().style.cursor = '';
-    });
-  }
-
-  ngOnDestroy() {
-    this.map?.remove();
+    afterNextRender(() => this.map.init(this.mapContainer().nativeElement));
   }
 }
