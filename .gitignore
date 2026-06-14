@@ -49,3 +49,9 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+osrm-data/
+valhalla-data/
+
+# Generated static data (run pnpm generate to rebuild)
+apps/web/public/data/
+packages/distances/audit-progress.json

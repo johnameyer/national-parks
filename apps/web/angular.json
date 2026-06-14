@@ -42,6 +42,16 @@
                 "glob": "**/*",
                 "input": "../../packages/park-boundaries/dist",
                 "output": "data"
+              },
+              {
+                "glob": "**/*",
+                "input": "../../packages/distances/dist",
+                "output": "data"
+              },
+              {
+                "glob": "**/*",
+                "input": "../../packages/airport-distances/dist",
+                "output": "data"
               }
             ],
             "styles": ["node_modules/maplibre-gl/dist/maplibre-gl.css", "src/styles.scss"],
